@@ -116,12 +116,6 @@ interface CoverImageFilePayload {
   mimeType: string | null;
 }
 
-app.setName(isDevelopment ? "ESP Board Vault Dev" : "ESP Board Vault");
-if (process.platform === "linux") {
-  app.setDesktopName(LINUX_DESKTOP_NAME);
-}
-applyConfiguredUserDataPath();
-
 ipcMain.handle(APP_GET_VERSION_CHANNEL, () => app.getVersion());
 ipcMain.handle(SERIAL_SELECTION_CHANNEL, () => lastSerialPortSelection);
 ipcMain.handle(
@@ -2290,22 +2284,6 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-app.whenReady().then(() => {
-  prepareUpgradeSnapshotBeforeRenderer();
-
-  if (process.platform !== "darwin") {
-    Menu.setApplicationMenu(null);
-  }
-
-  createMainWindow();
-
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
-    }
-  });
-});
-
 function prepareUpgradeSnapshotBeforeRenderer(): void {
   if (isDevelopment) {
     return;
@@ -2321,8 +2299,45 @@ function prepareUpgradeSnapshotBeforeRenderer(): void {
   }
 }
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+app.setName(isDevelopment ? "ESP Board Vault Dev" : "ESP Board Vault");
+if (process.platform === "linux") {
+  app.setDesktopName(LINUX_DESKTOP_NAME);
+}
+// Electron scopes the lock to the configured userData directory.
+applyConfiguredUserDataPath();
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  const startup = app.whenReady().then(() => {
+    prepareUpgradeSnapshotBeforeRenderer();
+
+    if (process.platform !== "darwin") {
+      Menu.setApplicationMenu(null);
+    }
+
+    createMainWindow();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createMainWindow();
+      }
+    });
+  });
+
+  app.on("second-instance", () => {
+    void startup.then(() => {
+      const window = mainWindow ?? createMainWindow();
+      if (window.isMinimized()) {
+        window.restore();
+      }
+      window.show();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  });
+}

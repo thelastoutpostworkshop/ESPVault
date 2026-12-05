@@ -2,6 +2,14 @@
 
 All notable changes to ESP Board Vault are documented in this file.
 
+## 1.0.36
+
+### Fixed
+
+- Prevent duplicate launches from opening the same local database. Launching
+  ESP Board Vault again brings the existing window forward
+  ([#19](https://github.com/thelastoutpostworkshop/ESPVault/issues/19)).
+
 ## 1.0.35
 
 ### Added
