@@ -91,4 +91,70 @@ test.describe("board inventory flow", () => {
     await expect(deleteDialog).toBeHidden();
     await expect(tableRow(page, updatedBoardName)).toBeHidden();
   });
+
+  test("duplicates shared board details into a separate record", async ({ page }) => {
+    const sourceName = "Sensor Node S3";
+    const proposedName = `${sourceName} (copy)`;
+    const copyName = "Spare Sensor Node";
+    const sourceNotes = "Installed under the workbench.";
+
+    await openHarness(page);
+    await openView(page, "Boards");
+    await tableRow(page, sourceName).dblclick();
+
+    const editDialog = page.getByRole("dialog").filter({ hasText: "Edit board" });
+    const sourceId = await editDialog.getByLabel("Board ID").inputValue();
+    await chooseSelectOption(page, "Status", "In use", editDialog);
+    await editDialog.getByLabel("Notes").fill(sourceNotes);
+    await editDialog.getByRole("button", { name: "Save board" }).click();
+    await expect(editDialog).toBeHidden();
+
+    const boardRows = page.locator(".boards-table tbody .board-row");
+    const boardCount = await boardRows.count();
+    const duplicateButton = page.getByRole("button", { name: "Duplicate board" });
+    const duplicateDialog = page.getByRole("dialog").filter({ hasText: "Duplicate board" });
+    await duplicateButton.click();
+    await expect(duplicateDialog.getByLabel("Board name")).toHaveValue(proposedName);
+    await expect(duplicateDialog.getByLabel("Description")).toHaveValue(
+      "Prototype node with display and PSRAM enabled firmware."
+    );
+    await expect(duplicateDialog.getByLabel("Chip model")).toHaveValue("ESP32-S3");
+    await expect(duplicateDialog.getByLabel("Flash size bytes")).toHaveValue("8388608");
+    await expect(duplicateDialog.getByLabel("PSRAM size bytes")).toHaveValue("8388608");
+    await expect(duplicateDialog.getByLabel("MAC address")).toHaveValue("");
+    await expect(duplicateDialog.getByLabel("Notes")).toHaveValue("");
+    await expect(duplicateDialog.getByRole("combobox", { name: "Location" })).toHaveValue("");
+    await expect(duplicateDialog.getByText("Available", { exact: true })).toBeVisible();
+    await expect(duplicateDialog.getByText("No project", { exact: true })).toBeVisible();
+    await duplicateDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(duplicateDialog).toBeHidden();
+    await expect(boardRows).toHaveCount(boardCount);
+
+    await chooseSelectOption(page, "Status", "In use");
+    await expect(page.getByLabel("Active board filters")).toContainText("Status:In use");
+    await duplicateButton.click();
+    await duplicateDialog.getByLabel("Board name").fill(copyName);
+    await duplicateDialog.getByRole("button", { name: "Save board" }).click();
+    await expect(duplicateDialog).toBeHidden();
+    await expect(page.getByLabel("Active board filters")).toBeHidden();
+    await expect(page.locator(".board-detail-heading")).toContainText(copyName);
+    await expect(page.locator(".board-detail-timestamps")).not.toContainText("Scan updated");
+
+    await page.reload();
+    await openView(page, "Boards");
+    await expect(tableRow(page, copyName)).toContainText("Available");
+    await tableRow(page, copyName).dblclick();
+    await expect(editDialog.getByLabel("Board ID")).not.toHaveValue(sourceId);
+    await expect(editDialog.getByLabel("PSRAM size bytes")).toHaveValue("8388608");
+    await expect(editDialog.getByLabel("MAC address")).toHaveValue("");
+    await editDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(editDialog).toBeHidden();
+
+    await expect(tableRow(page, sourceName)).toContainText("In use");
+    await tableRow(page, sourceName).dblclick();
+    await expect(editDialog.getByLabel("Board ID")).toHaveValue(sourceId);
+    await expect(editDialog.getByLabel("MAC address")).toHaveValue("30:AE:A4:BB:20:02");
+    await expect(editDialog.getByLabel("Notes")).toHaveValue(sourceNotes);
+    await expect(editDialog.getByText("Garage Monitor", { exact: true })).toBeVisible();
+  });
 });

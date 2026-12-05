@@ -86,8 +86,10 @@ const emit = defineEmits<{
 }>();
 const editorOpen = ref(false);
 const editingBoard = ref<Board | null>(null);
+const duplicateFrom = ref<Board | null>(null);
 const deletingBoard = ref<Board | null>(null);
 const saving = ref(false);
+const boardSaveError = ref<string | null>(null);
 const openedBoardId = ref<string | null>(null);
 const selectedBoardId = ref<string | null>(null);
 const boardCoverError = ref<string | null>(null);
@@ -266,13 +268,13 @@ watch(
   { immediate: true }
 );
 
-function openCreateDialog(): void {
-  editingBoard.value = null;
-  editorOpen.value = true;
-}
-
-function openEditDialog(board: Board): void {
-  editingBoard.value = board;
+function openBoardEditor(
+  board: Board | null = null,
+  action: "edit" | "duplicate" = "edit"
+): void {
+  editingBoard.value = action === "edit" ? board : null;
+  duplicateFrom.value = action === "duplicate" ? board : null;
+  boardSaveError.value = null;
   editorOpen.value = true;
 }
 
@@ -414,19 +416,32 @@ function openAssignedProject(board: Board): void {
 }
 
 async function saveBoard(input: CreateBoardInput): Promise<void> {
+  if (saving.value) {
+    return;
+  }
+
   saving.value = true;
+  boardSaveError.value = null;
 
   try {
-    if (editingBoard.value) {
-      const updatedBoard = await boardStore.updateBoard(editingBoard.value.id, input);
-      selectedBoardId.value = updatedBoard.id;
-    } else {
-      const createdBoard = await boardStore.createBoard(input);
-      selectedBoardId.value = createdBoard.id;
+    const savedBoard = editingBoard.value
+      ? await boardStore.updateBoard(editingBoard.value.id, input)
+      : await boardStore.createBoard(input);
+
+    if (
+      duplicateFrom.value &&
+      !filteredBoards.value.some((board) => board.id === savedBoard.id)
+    ) {
+      Object.assign(filters, { search: "", status: "all", chipModel: "" });
     }
+    selectBoard(savedBoard);
 
     editorOpen.value = false;
     editingBoard.value = null;
+    duplicateFrom.value = null;
+  } catch (caughtError) {
+    boardSaveError.value =
+      caughtError instanceof Error ? caughtError.message : "The board could not be saved.";
   } finally {
     saving.value = false;
   }
@@ -862,7 +877,7 @@ function uniqueLocationOptions(values: Array<string | null | undefined>): string
           Create and maintain the ESP32 boards stored in this local vault.
         </p>
       </div>
-      <v-btn color="primary" prepend-icon="mdi-plus" @click="openCreateDialog">
+      <v-btn color="primary" prepend-icon="mdi-plus" @click="openBoardEditor()">
         Add board
       </v-btn>
     </div>
@@ -936,7 +951,7 @@ function uniqueLocationOptions(values: Array<string | null | undefined>): string
       <div class="text-body-2 muted mt-1">
         Add an ESP32 board manually to start building your inventory.
       </div>
-      <v-btn class="mt-4" color="primary" prepend-icon="mdi-plus" @click="openCreateDialog">
+      <v-btn class="mt-4" color="primary" prepend-icon="mdi-plus" @click="openBoardEditor()">
         Add board
       </v-btn>
     </div>
@@ -996,7 +1011,7 @@ function uniqueLocationOptions(values: Array<string | null | undefined>): string
               class="board-row"
               :class="{ 'board-row--selected': selectedBoard?.id === board.id }"
               @click="selectBoard(board)"
-              @dblclick="openEditDialog(board)"
+              @dblclick="openBoardEditor(board)"
             >
               <td>
                 <div class="board-list-identity">
@@ -1060,7 +1075,15 @@ function uniqueLocationOptions(values: Array<string | null | undefined>): string
                 size="small"
                 variant="text"
                 aria-label="Edit board"
-                @click="openEditDialog(selectedBoard)"
+                @click="openBoardEditor(selectedBoard)"
+              />
+              <v-btn
+                icon="mdi-content-copy"
+                size="small"
+                variant="text"
+                aria-label="Duplicate board"
+                title="Duplicate board"
+                @click="openBoardEditor(selectedBoard, 'duplicate')"
               />
               <v-btn
                 icon="mdi-delete-outline"
@@ -1536,9 +1559,12 @@ function uniqueLocationOptions(values: Array<string | null | undefined>): string
     <BoardEditorDialog
       v-model="editorOpen"
       :board="editingBoard"
+      :duplicate-from="duplicateFrom"
       :cover-image-busy="Boolean(editingBoard && boardCoverBusyId === editingBoard.id)"
       :cover-image-error="boardCoverError"
       :location-options="locationOptions"
+      :saving="saving"
+      :save-error="boardSaveError"
       @choose-cover="chooseBoardCover"
       @remove-cover="removeBoardCover"
       @drop-cover="dropBoardCover"

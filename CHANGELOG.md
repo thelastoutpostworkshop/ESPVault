@@ -4,6 +4,12 @@ All notable changes to ESP Board Vault are documented in this file.
 
 ## 1.0.36
 
+### Added
+
+- Add **Duplicate board** to prefill a new board with shared details such as
+  its model, manufacturer, and hardware capacities. The MAC address and scan
+  history start blank ([#18](https://github.com/thelastoutpostworkshop/ESPVault/issues/18)).
+
 ### Fixed
 
 - Prevent duplicate launches from opening the same local database. Launching

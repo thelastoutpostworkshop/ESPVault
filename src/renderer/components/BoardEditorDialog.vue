@@ -58,13 +58,19 @@ interface BoardForm {
 const props = withDefaults(defineProps<{
   modelValue: boolean;
   board: Board | null;
+  duplicateFrom?: Board | null;
   coverImageBusy?: boolean;
   coverImageError?: string | null;
   locationOptions?: string[];
+  saving?: boolean;
+  saveError?: string | null;
 }>(), {
+  duplicateFrom: null,
   coverImageBusy: false,
   coverImageError: null,
-  locationOptions: () => []
+  locationOptions: () => [],
+  saving: false,
+  saveError: null
 });
 
 const emit = defineEmits<{
@@ -84,7 +90,13 @@ const coverImageDragActive = ref(false);
 const projectStore = useProjectStore();
 const { projects } = storeToRefs(projectStore);
 const isEditing = computed(() => Boolean(props.board));
-const title = computed(() => (isEditing.value ? "Edit board" : "Add board"));
+const title = computed(() => {
+  if (props.duplicateFrom) {
+    return "Duplicate board";
+  }
+
+  return isEditing.value ? "Edit board" : "Add board";
+});
 const scanDetectedTooltip = "Detected automatically during a board scan";
 const statusOptions = BOARD_STATUSES.map((status) => ({
   title: BOARD_STATUS_LABELS[status],
@@ -114,10 +126,10 @@ const displayedCoverImageError = computed(
 let coverImageLoadToken = 0;
 
 watch(
-  () => [props.modelValue, props.board] as const,
-  () => {
-    if (props.modelValue) {
-      resetForm(props.board);
+  () => [props.modelValue, props.board, props.duplicateFrom] as const,
+  ([isOpen, board, duplicateFrom]) => {
+    if (isOpen) {
+      resetForm(board, duplicateFrom);
     }
   },
   { immediate: true }
@@ -187,7 +199,23 @@ function emptyForm(): BoardForm {
   };
 }
 
-function resetForm(board: Board | null): void {
+function resetForm(board: Board | null, duplicateFrom: Board | null): void {
+  if (duplicateFrom) {
+    const draft: BoardForm = {
+      ...emptyForm(),
+      name: `${duplicateFrom.name} (copy)`,
+      description: duplicateFrom.description ?? "",
+      boardType: duplicateFrom.boardType ?? "",
+      manufacturer: duplicateFrom.manufacturer ?? "",
+      purchaseUrl: duplicateFrom.purchaseUrl ?? "",
+      chipModel: duplicateFrom.chipModel ?? "",
+      flashSizeBytes: duplicateFrom.flashSizeBytes,
+      psramSizeBytes: duplicateFrom.psramSizeBytes
+    };
+    Object.assign(form, draft);
+    return;
+  }
+
   const next = board
     ? {
         name: board.name,
@@ -324,6 +352,10 @@ function openCoverImageViewer(): void {
 }
 
 function save(): void {
+  if (props.saving || !form.name.trim()) {
+    return;
+  }
+
   const input: CreateBoardInput = {
     name: form.name,
     description: form.description,
@@ -420,12 +452,22 @@ function getDroppedImageFile(event: DragEvent): File | null {
     <v-card class="vault-edit-dialog-card">
       <v-card-title class="d-flex align-center justify-space-between">
         <span>{{ title }}</span>
-        <v-btn icon="mdi-close" variant="text" aria-label="Close" @click="close" />
+        <v-btn
+          icon="mdi-close"
+          variant="text"
+          aria-label="Close"
+          :disabled="saving"
+          @click="close"
+        />
       </v-card-title>
 
       <v-divider />
 
       <v-card-text class="vault-edit-dialog-body">
+        <v-alert v-if="saveError" type="error" variant="tonal" density="compact" class="mb-4">
+          {{ saveError }}
+        </v-alert>
+
         <template v-if="isEditing && board">
           <v-alert
             v-if="displayedCoverImageError"
@@ -942,8 +984,14 @@ function getDroppedImageFile(event: DragEvent): File | null {
 
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" @click="close">Cancel</v-btn>
-        <v-btn color="primary" prepend-icon="mdi-content-save" @click="save">
+        <v-btn variant="text" :disabled="saving" @click="close">Cancel</v-btn>
+        <v-btn
+          color="primary"
+          prepend-icon="mdi-content-save"
+          :loading="saving"
+          :disabled="saving || !form.name.trim()"
+          @click="save"
+        >
           Save board
         </v-btn>
       </v-card-actions>
